@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Noticias del Día</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font-sans, system-ui, sans-serif); background: var(--color-background-tertiary); color: var(--color-text-primary); min-height: 100vh; padding: 1.5rem 1rem; }
+  h1 { font-size: 22px; font-weight: 500; margin-bottom: 4px; }
+  .subtitle { font-size: 14px; color: var(--color-text-secondary); margin-bottom: 1.5rem; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  .chip { padding: 6px 14px; border-radius: 20px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); font-size: 13px; cursor: pointer; color: var(--color-text-secondary); transition: all 0.15s; }
+  .chip.active { background: var(--color-background-info); color: var(--color-text-info); border-color: var(--color-border-info); font-weight: 500; }
+  .chip:hover:not(.active) { background: var(--color-background-secondary); }
+  .btn-buscar { display: flex; align-items: center; gap: 8px; padding: 10px 20px; background: var(--color-background-primary); border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); font-size: 14px; font-weight: 500; cursor: pointer; color: var(--color-text-primary); transition: all 0.15s; margin-bottom: 1.5rem; }
+  .btn-buscar:hover { background: var(--color-background-secondary); }
+  .btn-buscar:disabled { opacity: 0.5; cursor: not-allowed; }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--color-border-secondary); border-top-color: var(--color-text-info); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 8px; }
+  .card-tag { display: inline-block; font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 20px; width: fit-content; }
+  .tag-argentina { background: var(--color-background-info); color: var(--color-text-info); }
+  .tag-junin { background: var(--color-background-success); color: var(--color-text-success); }
+  .tag-sanlorenzo { background: #FFF3E0; color: #E65100; }
+  .card-title { font-size: 15px; font-weight: 500; line-height: 1.4; }
+  .card-summary { font-size: 13px; color: var(--color-text-secondary); line-height: 1.6; }
+  .card-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+  .card-source { font-size: 12px; color: var(--color-text-tertiary); }
+  .card-link { font-size: 12px; color: var(--color-text-info); text-decoration: none; }
+  .card-link:hover { text-decoration: underline; }
+  .estado { text-align: center; padding: 3rem 1rem; color: var(--color-text-secondary); font-size: 14px; }
+  .estado-icon { font-size: 32px; margin-bottom: 12px; }
+  .progress-bar { height: 3px; background: var(--color-background-secondary); border-radius: 2px; margin-bottom: 1.5rem; overflow: hidden; display: none; }
+  .progress-fill { height: 100%; background: var(--color-text-info); border-radius: 2px; animation: progress 8s ease-in-out forwards; }
+  @keyframes progress { 0% { width: 0%; } 80% { width: 85%; } 100% { width: 90%; } }
+</style>
+</head>
+<body>
+
+<h1>Buenos días, acá están tus noticias</h1>
+<p class="subtitle" id="fecha-hoy"></p>
+
+<div class="filters">
+  <span class="chip active" data-cat="todas">Todas</span>
+  <span class="chip" data-cat="argentina">Argentina</span>
+  <span class="chip" data-cat="junin">Junín, Bs As</span>
+  <span class="chip" data-cat="sanlorenzo">San Lorenzo</span>
+</div>
+
+<button class="btn-buscar" id="btn-buscar" onclick="buscarNoticias()">
+  <span>Buscar noticias del día</span>
+</button>
+
+<div class="progress-bar" id="progress-bar"><div class="progress-fill"></div></div>
+
+<div id="contenedor">
+  <div class="estado">
+    <div class="estado-icon">📰</div>
+    <p>Presioná el botón para buscar las noticias de hoy.</p>
+  </div>
+</div>
+
+<script>
+const hoy = new Date();
+document.getElementById('fecha-hoy').textContent = hoy.toLocaleDateString('es-AR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+let categoriaActiva = 'todas';
+let todasNoticias = [];
+
+document.querySelectorAll('.chip').forEach(c => {
+  c.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+    c.classList.add('active');
+    categoriaActiva = c.dataset.cat;
+    filtrarYMostrar();
+  });
+});
+
+function filtrarYMostrar() {
+  const filtradas = categoriaActiva === 'todas' ? todasNoticias : todasNoticias.filter(n => n.categoria === categoriaActiva);
+  if (filtradas.length === 0) {
+    document.getElementById('contenedor').innerHTML = '<div class="estado"><div class="estado-icon">🔍</div><p>No hay noticias en esta categoría todavía.</p></div>';
+  } else {
+    renderNoticias(filtradas);
+  }
+}
+
+function renderNoticias(noticias) {
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  noticias.forEach(n => {
+    const tagClass = n.categoria === 'argentina' ? 'tag-argentina' : n.categoria === 'junin' ? 'tag-junin' : 'tag-sanlorenzo';
+    const tagLabel = n.categoria === 'argentina' ? 'Argentina' : n.categoria === 'junin' ? 'Junín' : 'San Lorenzo';
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <span class="card-tag ${tagClass}">${tagLabel}</span>
+      <p class="card-title">${n.titulo}</p>
+      <p class="card-summary">${n.resumen}</p>
+      <div class="card-footer">
+        <span class="card-source">${n.fuente || ''}</span>
+        ${n.url ? `<a class="card-link" href="${n.url}" target="_blank">Ver nota →</a>` : ''}
+      </div>`;
+    grid.appendChild(card);
+  });
+  document.getElementById('contenedor').innerHTML = '';
+  document.getElementById('contenedor').appendChild(grid);
+}
+
+async function buscarNoticias() {
+  const btn = document.getElementById('btn-buscar');
+  const pb = document.getElementById('progress-bar');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div><span>Buscando noticias...</span>';
+  pb.style.display = 'block';
+  pb.innerHTML = '<div class="progress-fill"></div>';
+  document.getElementById('contenedor').innerHTML = '<div class="estado"><p>Buscando las noticias más frescas de hoy...</p></div>';
+
+  const fechaHoy = hoy.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+  const prompt = `Hoy es ${fechaHoy}. Buscá noticias ACTUALES Y FRESCAS de hoy o de las últimas horas para estas tres categorías:
+
+1. ARGENTINA: 4 noticias importantes de Argentina (política, economía, sociedad, deportes generales).
+2. JUNIN: 3 noticias de Junín, Buenos Aires, Argentina (noticias locales de la ciudad).
+3. SAN LORENZO: 3 noticias del Club Atlético San Lorenzo de Almagro (fútbol, resultados, transferencias, etc.).
+
+Para cada noticia usá búsqueda web para encontrar noticias reales y actuales.
+
+Respondé SOLO con un JSON válido, sin texto adicional, sin markdown, sin backticks. Formato exacto:
+[
+  {
+    "categoria": "argentina",
+    "titulo": "Título de la noticia",
+    "resumen": "Resumen de 2-3 oraciones claras y concisas explicando qué pasó.",
+    "fuente": "Nombre del medio",
+    "url": "https://url-real-de-la-noticia.com"
+  }
+]
+
+Incluí las 10 noticias (4 argentina + 3 junin + 3 sanlorenzo). Usá fuentes confiables y reales. Las noticias deben ser del día de hoy o de las últimas 24 horas.`;
+
+  try {
+    const res = await fetch('/api/noticias', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 4000,
+        tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+        messages: [{ role: 'user', content: prompt }]
+      }),
+    });
+
+    const data = await res.json();
+    let jsonStr = '';
+
+    for (const block of data.content) {
+      if (block.type === 'text' && block.text && block.text.trim().startsWith('[')) {
+        jsonStr = block.text.trim();
+        break;
+      }
+      if (block.type === 'text' && block.text) {
+        const match = block.text.match(/\[[\s\S]*\]/);
+        if (match) { jsonStr = match[0]; break; }
+      }
+    }
+
+    if (!jsonStr) throw new Error('No se encontró JSON en la respuesta');
+
+    todasNoticias = JSON.parse(jsonStr);
+    filtrarYMostrar();
+
+  } catch (e) {
+    document.getElementById('contenedor').innerHTML = `<div class="estado"><div class="estado-icon">⚠️</div><p>Hubo un error al buscar las noticias. Intentá de nuevo en unos segundos.<br><small style="color:var(--color-text-tertiary)">${e.message}</small></p></div>`;
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<span>Actualizar noticias</span>';
+    pb.style.display = 'none';
+  }
+}
+</script>
+</body>
+</html>
